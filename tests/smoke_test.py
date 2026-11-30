@@ -51,7 +51,7 @@ def main():
         extensions = data / "pixelorama" / "extensions"
         extensions.mkdir(parents=True)
         (data / "pixelorama" / "config.ini").write_text(
-            f"[extensions]\\n{PLUGIN}=true\\nCISmokeTest=true\\n", encoding="utf-8"
+            f"[extensions]\n{PLUGIN}=true\nCISmokeTest=true\n", encoding="utf-8"
         )
         (extensions / package.name).write_bytes(package.read_bytes())
         manifest = {
