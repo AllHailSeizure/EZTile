@@ -1,4 +1,4 @@
-"""Start Pixelorama with the built extension and verify tool registration."""
+"""Verify that the packaged extension starts in Pixelorama."""
 
 import json
 import os
@@ -8,21 +8,29 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-PLUGIN = "EZTile"
-TOOL = "TileSelect"
-MARKER = "SMOKE TEST PASSED: " + PLUGIN
-
 PROBE_SCRIPT = """
 extends Node
 
 func _ready() -> void:
+    var plugin_name: String = __PLUGIN_NAME__
+    var plugin_path := "res://src/Extensions/%s/" % plugin_name
     for frame in 120:
         await get_tree().process_frame
         var api = get_node_or_null("/root/ExtensionsApi")
         var tools = get_node_or_null("/root/Tools")
-        if api != null and tools != null:
-            if not api.get_main_nodes("EZTile").is_empty() and tools.tools.has("TileSelect"):
-                print("SMOKE TEST PASSED: EZTile")
+        if api == null or tools == null:
+            continue
+        var nodes: Array = api.get_main_nodes(plugin_name)
+        if nodes.is_empty() or nodes[0].get_script() == null:
+            continue
+        # The untouched template contains an example extension with no tool.
+        if plugin_name == "ExamplePlugin":
+            print("SMOKE TEST PASSED: ", plugin_name, " extension loaded")
+            get_tree().quit(0)
+            return
+        for tool in tools.tools.values():
+            if tool.scene_path.begins_with(plugin_path):
+                print("SMOKE TEST PASSED: ", plugin_name, " registered ", tool.name)
                 get_tree().quit(0)
                 return
     push_error("Smoke test did not find the extension and its registered tool")
@@ -37,11 +45,19 @@ PROBE_SCENE = """[gd_scene load_steps=2 format=3]
 script = ExtResource("1")
 """
 
+
 def main():
     if len(sys.argv) != 2:
         raise SystemExit("Usage: python smoke_test.py /path/to/Pixelorama")
     executable = Path(sys.argv[1]).resolve()
-    package = Path("dist") / (PLUGIN + ".zip")
+    manifests = list(Path("src/Extensions").glob("*/extension.json"))
+    if len(manifests) != 1:
+        raise SystemExit("Expected one extension manifest.")
+    manifest_path = manifests[0]
+    plugin = json.loads(manifest_path.read_text(encoding="utf-8-sig"))["name"]
+    if plugin != manifest_path.parent.name:
+        raise SystemExit("The extension name must match its folder.")
+    package = Path("dist") / (plugin + ".zip")
     if not package.is_file():
         raise SystemExit(f"Missing extension package: {package}")
 
@@ -51,7 +67,7 @@ def main():
         extensions = data / "pixelorama" / "extensions"
         extensions.mkdir(parents=True)
         (data / "pixelorama" / "config.ini").write_text(
-            f"[extensions]\n{PLUGIN}=true\nCISmokeTest=true\n", encoding="utf-8"
+            f"[extensions]\n{plugin}=true\nCISmokeTest=true\n", encoding="utf-8"
         )
         (extensions / package.name).write_bytes(package.read_bytes())
         manifest = {
@@ -68,7 +84,10 @@ def main():
             prefix = "src/Extensions/CISmokeTest/"
             archive.writestr(prefix + "extension.json", json.dumps(manifest))
             archive.writestr(prefix + "Main.tscn", PROBE_SCENE)
-            archive.writestr(prefix + "Main.gd", PROBE_SCRIPT)
+            archive.writestr(
+                prefix + "Main.gd",
+                PROBE_SCRIPT.replace("__PLUGIN_NAME__", json.dumps(plugin)),
+            )
 
         env = os.environ.copy()
         env["HOME"] = str(profile)
@@ -85,9 +104,9 @@ def main():
             if ("SCRIPT ERROR:" in line or "ERROR:" in line or "Incompatible API" in line)
             and '!actions.custom_samplers.has(function->arguments[j].tex_builtin)' not in line
         ]
-        if result.returncode or MARKER not in result.stdout or errors:
+        if result.returncode or f"SMOKE TEST PASSED: {plugin} " not in result.stdout or errors:
             raise SystemExit("Pixelorama extension smoke test failed")
-        print(f"{PLUGIN} loaded and registered {TOOL} in Pixelorama.")
+
 
 if __name__ == "__main__":
     main()
