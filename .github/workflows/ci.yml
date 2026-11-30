@@ -25,7 +25,13 @@ jobs:
           echo "GODOT=$RUNNER_TEMP/godot/Godot_v4.7.1-stable_linux.x86_64" >> "$GITHUB_ENV"
           rm godot.zip
       - name: Build extension ZIP
-        run: python3 build.py
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 build.py 2>&1 | tee "$RUNNER_TEMP/godot-build.log"
+          if grep -Eq 'SCRIPT ERROR:|ERROR:' "$RUNNER_TEMP/godot-build.log"; then
+            exit 1
+          fi
       - name: Run Godot tests
         shell: bash
         run: |

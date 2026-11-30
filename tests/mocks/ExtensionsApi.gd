@@ -7,3 +7,8 @@ static var tools = null
 static var general = null
 static var project = null
 static var selection = null
+static var signals = null
+
+
+static func get_main_nodes(_extension_name: StringName) -> Array[Node]:
+	return []
