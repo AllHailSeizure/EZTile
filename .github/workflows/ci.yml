@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot 4.7.1
+        shell: bash
+        run: |
+          curl --fail --location --retry 3 --output godot.zip https://github.com/godotengine/godot-builds/releases/download/4.7.1-stable/Godot_v4.7.1-stable_linux.x86_64.zip
+          echo 'c7ff14fd28472c8d4f193043de30278dcf7e5241a1dcf7566b02e27addaa33ba  godot.zip' | sha256sum --check
+          unzip -q godot.zip -d "$RUNNER_TEMP/godot"
+          echo "GODOT=$RUNNER_TEMP/godot/Godot_v4.7.1-stable_linux.x86_64" >> "$GITHUB_ENV"
+          rm godot.zip
+      - name: Build extension ZIP
+        run: python3 build.py
+      - name: Run Godot tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          for test in tests/test_*.gd; do
+            echo "Running $test"
+            timeout 120 "$GODOT" --headless --path . --script "$test" 2>&1 | tee "$RUNNER_TEMP/godot-test.log"
+            if grep -Eq 'SCRIPT ERROR:|ERROR:|Assertion failed' "$RUNNER_TEMP/godot-test.log"; then
+              exit 1
+            fi
+          done
