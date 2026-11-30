@@ -1,0 +1,14 @@
+{
+  "name": "EZTile",
+  "display_name": "EZTile",
+  "description": "EZTile for Pixelorama.",
+  "author": "AllHailSeizure",
+  "version": "0.1",
+  "supported_api_versions": [
+    10
+  ],
+  "license": "MIT",
+  "nodes": [
+    "Main.tscn"
+  ]
+}
